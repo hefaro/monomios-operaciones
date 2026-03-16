@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MathQuest Pro 📐 Monomios</title>
+    <h4>Narciso Cabal Salcedo</h4>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    
+    <style>
+        :root { --primary: #6366f1; --secondary: #a855f7; --dark: #0f172a; }
+        body { 
+            font-family: 'Inter', sans-serif; background: #0f172a; color: white;
+            min-height: 100vh; margin: 0; overflow-x: hidden;
+        }
+        .font-game { font-family: 'Orbitron', sans-serif; }
+        .glass { background: rgba(255, 255, 255, 0.05); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.1); }
+        
+        #card-grid {
+            display: grid; 
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px; width: 100%; max-width: 500px; margin: 0 auto;
+            padding-bottom: 20px;
+        }
+
+        .card-container { perspective: 1000px; aspect-ratio: 3/4.2; }
+        .card-inner {
+            position: relative; width: 100%; height: 100%;
+            transition: transform 0.5s; transform-style: preserve-3d;
+        }
+        .flipped .card-inner { transform: rotateY(180deg); }
+        
+        .card-front, .card-back {
+            position: absolute; width: 100%; height: 100%;
+            backface-visibility: hidden; border-radius: 12px;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            padding: 8px; text-align: center;
+        }
+
+        .card-front { 
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border: 1px solid rgba(255,255,255,0.3);
+            /* --- TAMAÑO INCREMENTADO UN POCO --- */
+            font-size: 1.1rem; 
+            font-weight: bold;
+        }
+
+        .is-correct .card-front { background: #16a34a !important; }
+        .is-incorrect .card-front { background: #dc2626 !important; }
+
+        .card-back { background: white; color: #1e293b; transform: rotateY(180deg); }
+
+        .answer-button {
+            width: 100%; padding: 6px 2px; margin-top: 4px;
+            border: 2px solid #e2e8f0; border-radius: 6px;
+            /* --- TAMAÑO INCREMENTADO UN POCO --- */
+            font-size: 0.9rem; 
+            font-weight: 800; color: #1e293b;
+            background: #f8fafc;
+        }
+
+        .btn-correct { background: #22c55e !important; color: white !important; border-color: #16a34a !important; }
+        .btn-incorrect { background: #ef4444 !important; color: white !important; border-color: #dc2626 !important; }
+
+        #save-toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            padding: 12px 24px; border-radius: 50px; font-weight: bold;
+            z-index: 1000; display: none;
+        }
+        .status-saving { display: block !important; background: #f59e0b; color: white; }
+        .status-success { display: block !important; background: #10b981; color: white; }
+    </style>
+</head>
+<body class="p-2">
+
+    <div id="setup-screen" class="max-w-sm mx-auto mt-10 space-y-6">
+        <h1 class="text-3xl font-black font-game text-center text-indigo-400">MATHQUEST</h1>
+        <div class="glass p-5 rounded-2xl space-y-4">
+            <select id="group-select" class="w-full bg-slate-800 p-3 rounded-xl text-white outline-none">
+                <option value="">-- SELECCIONAR GRADO --</option>
+                <option value="8-3">8-3</option><option value="8-4">8-4</option>
+                <option value="9-1">9-1</option><option value="9-2">9-2</option>
+                <option value="9-3">9-3</option><option value="9-4">9-4</option>
+            </select>
+            <select id="studentNameSelect" class="w-full bg-slate-800 p-3 rounded-xl text-white opacity-50" disabled>
+                <option value="">-- ELIGE TU NOMBRE --</option>
+            </select>
+        </div>
+        <div id="level-selection" class="grid grid-cols-1 gap-3 hidden">
+            <button onclick="loadLevel('preguntas_basico.js', 'SumaResta')" class="glass p-4 rounded-xl border-l-4 border-green-500 text-left font-game">Σ SUMA Y RESTA</button>
+            <button onclick="loadLevel('preguntas_intermedio.js', 'Multiplicacion')" class="glass p-4 rounded-xl border-l-4 border-yellow-500 text-left font-game">✖ MULTIPLICACIÓN</button>
+            <button onclick="loadLevel('preguntas_avanzado.js', 'Division')" class="glass p-4 rounded-xl border-l-4 border-orange-500 text-left font-game">÷ DIVISIÓN</button>
+            <button onclick="loadLevel('preguntas_profesional.js', 'MixFinal')" class="glass p-4 rounded-xl border-l-4 border-red-500 text-left font-game">♾ MIX FINAL</button>
+        </div>
+    </div>
+
+    <div id="game-container" class="hidden">
+        <div class="flex justify-between items-center mb-4 glass p-3 rounded-xl">
+            <div class="text-xl font-game" id="timer">⏱ 600s</div>
+            <div class="text-right">
+                <div class="text-lg font-game text-indigo-400" id="hits-display">🎯 0/12</div>
+            </div>
+        </div>
+        <div id="card-grid"></div>
+    </div>
+
+    <div id="game-message" class="hidden fixed inset-0 bg-slate-900/95 z-50 flex items-center justify-center p-4">
+        <div class="glass p-8 rounded-3xl text-center w-full max-w-xs border-2 border-indigo-500/30">
+            <h2 class="text-xl font-game mb-2">⚡ REPORTE</h2>
+            <div id="final-grade" class="text-7xl font-black text-white mb-4">0.0</div>
+            <p id="final-stats" class="text-slate-400 text-sm mb-6"></p>
+            <button onclick="resetGame()" class="w-full bg-indigo-600 py-3 rounded-xl font-bold">↺ REINTENTAR</button>
+        </div>
+    </div>
+
+    <div id="save-toast"></div>
+
+    <script src="comunicacion_com5A.js"></script>
+    <script>
+        const TOTAL_JUEGO = 12;
+        let nombre = '', urlApi = '', aciertos = 0, tiempo = 600, activo = false, timer, respondidas = 0, nivelActual = '';
+
+        const groupSelect = document.getElementById('group-select');
+        const nameSelect = document.getElementById('studentNameSelect');
+
+        groupSelect.onchange = async (e) => {
+            if(!e.target.value) return;
+            nameSelect.innerHTML = '<option>⌛ Cargando...</option>';
+            const [nombres, url] = await GoogleSheet.obtenerNombres(e.target.value);
+            urlApi = url;
+            nameSelect.innerHTML = '<option value="">-- ELIGE TU NOMBRE --</option>';
+            nombres.forEach(n => nameSelect.innerHTML += `<option value="${n}">${n}</option>`);
+            nameSelect.disabled = false;
+            nameSelect.classList.remove('opacity-50');
+        };
+
+        nameSelect.onchange = (e) => {
+            nombre = e.target.value;
+            if(nombre) document.getElementById('level-selection').classList.remove('hidden');
+        };
+
+        function loadLevel(fileName, levelName) {
+            const oldScript = document.getElementById('banco-script');
+            if(oldScript) oldScript.remove();
+            const script = document.createElement('script');
+            script.src = fileName;
+            script.id = 'banco-script';
+            script.onload = () => startGame(levelName);
+            document.body.appendChild(script);
+        }
+
+        function startGame(level) {
+            nivelActual = level;
+            aciertos = 0; respondidas = 0; tiempo = 600; activo = true;
+            document.getElementById('setup-screen').classList.add('hidden');
+            document.getElementById('game-container').classList.remove('hidden');
+            
+            const seleccionadas = [...cardData].sort(() => 0.5 - Math.random()).slice(0, TOTAL_JUEGO);
+            
+            const grid = document.getElementById('card-grid');
+            grid.innerHTML = '';
+            seleccionadas.forEach(q => grid.appendChild(crearCarta(q)));
+
+            timer = setInterval(() => {
+                tiempo--;
+                document.getElementById('timer').textContent = `⏱ ${tiempo}s`;
+                if(tiempo <= 0) finalizar();
+            }, 1000);
+        }
+
+        function crearCarta(info) {
+            let opcionesObj = info.options.map((text, i) => ({ text, isCorrect: i === info.correctIndex }));
+            opcionesObj.sort(() => Math.random() - 0.5);
+
+            const div = document.createElement('div');
+            div.className = 'card-container';
+            div.innerHTML = `
+                <div class="card-inner">
+                    <div class="card-front"><span>${info.question}</span></div>
+                    <div class="card-back">
+                        ${opcionesObj.map((opt, i) => `
+                            <button class="answer-button" data-correct="${opt.isCorrect}">${opt.text}</button>
+                        `).join('')}
+                    </div>
+                </div>`;
+
+            div.onclick = () => { if(activo && !div.classList.contains('done')) div.classList.toggle('flipped'); };
+
+            const btns = div.querySelectorAll('.answer-button');
+            btns.forEach(btn => {
+                btn.onclick = (e) => {
+                    e.stopPropagation();
+                    if(!activo || div.classList.contains('done')) return;
+                    div.classList.add('done');
+                    
+                    const esCorrecta = btn.dataset.correct === "true";
+                    if(esCorrecta) {
+                        btn.classList.add('btn-correct');
+                        div.classList.add('is-correct');
+                        aciertos++;
+                    } else {
+                        btn.classList.add('btn-incorrect');
+                        div.querySelector('[data-correct="true"]').classList.add('btn-correct');
+                        div.classList.add('is-incorrect');
+                    }
+                    
+                    respondidas++;
+                    document.getElementById('hits-display').textContent = `🎯 ${aciertos}/${TOTAL_JUEGO}`;
+                    setTimeout(() => { 
+                        div.classList.remove('flipped'); 
+                        if(respondidas >= TOTAL_JUEGO) finalizar();
+                    }, 800);
+                };
+            });
+            return div;
+        }
+
+        async function finalizar() {
+            activo = false; clearInterval(timer);
+            let nota = ((aciertos / TOTAL_JUEGO) * 5).toFixed(1);
+            document.getElementById('final-grade').textContent = nota;
+            document.getElementById('final-stats').textContent = `${aciertos} de ${TOTAL_JUEGO} aciertos`;
+            document.getElementById('game-message').classList.remove('hidden');
+
+            const toast = document.getElementById('save-toast');
+            toast.textContent = "⏳ Guardando nota...";
+            toast.className = "status-saving";
+
+            const res = await GoogleSheet.guardarResultado(urlApi, { 
+                nombre, puntaje: nota, juego: `Monomios-${nivelActual}`, grupo: groupSelect.value 
+            });
+
+            if(res.status === "success") {
+                toast.textContent = "✅ Calificación Guardada";
+                toast.className = "status-success";
+                setTimeout(() => toast.style.display = 'none', 3000);
+            }
+        }
+
+        function resetGame() {
+            location.reload();
+        }
+    </script>
+</body>
+</html>
